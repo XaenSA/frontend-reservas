@@ -1,21 +1,17 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 /**
  * Componente principal para la gestión de Usuarios.
- * Cumple con los estándares de codificación de React (Componentes Funcionales y Hooks).
- * Basado en los casos de uso de "Registro y Listado de Usuarios".
+ * Ahora CONECTADO REALMENTE a Spring Boot y MySQL.
  */
 export default function GestionUsuarios() {
   // ==========================================
   // ESTADOS (State)
   // ==========================================
   
-  // Estado para almacenar la lista de usuarios
-  const [usuarios, setUsuarios] = useState([
-    { id: 1, nombre: 'Esteban Castro', correo: 'esteban@email.com', rol: 'Administrador' }
-  ]);
+  // Empezamos con un arreglo vacío, porque los datos vendrán de la BD
+  const [usuarios, setUsuarios] = useState([]);
 
-  // Estado para controlar los datos del formulario
   const [nuevoUsuario, setNuevoUsuario] = useState({
     nombre: '',
     correo: '',
@@ -23,13 +19,21 @@ export default function GestionUsuarios() {
   });
 
   // ==========================================
+  // CONEXIÓN CON EL BACKEND (API REST)
+  // ==========================================
+
+  // 1. CARGAR DATOS AL INICIAR (GET)
+  useEffect(() => {
+    fetch('http://localhost:8080/api/usuarios')
+      .then(respuesta => respuesta.json())
+      .then(datos => setUsuarios(datos))
+      .catch(error => console.error("Error al cargar de BD:", error));
+  }, []);
+
+  // ==========================================
   // MÉTODOS Y EVENTOS
   // ==========================================
 
-  /**
-   * Captura los datos ingresados en los inputs y actualiza el estado.
-   * @param {Object} e - Evento del input
-   */
   const manejarCambio = (e) => {
     setNuevoUsuario({
       ...nuevoUsuario,
@@ -37,21 +41,35 @@ export default function GestionUsuarios() {
     });
   };
 
-  /**
-   * Guarda un nuevo usuario en la lista cuando se envía el formulario.
-   * @param {Object} e - Evento del formulario (submit)
-   */
-  const guardarUsuario = (e) => {
+  // 2. GUARDAR EN LA BASE DE DATOS (POST)
+  const guardarUsuario = async (e) => {
     e.preventDefault(); // Evita que la página se recargue
     
-    const idNuevo = usuarios.length + 1;
-    const usuarioAGuardar = { id: idNuevo, ...nuevoUsuario };
-    
-    // Actualizamos el estado con el nuevo arreglo
-    setUsuarios([...usuarios, usuarioAGuardar]);
-    
-    // Limpiamos el formulario
-    setNuevoUsuario({ nombre: '', correo: '', rol: '' });
+    try {
+      // Le enviamos el usuario a Spring Boot
+      const respuesta = await fetch('http://localhost:8080/api/usuarios', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(nuevoUsuario) // Convertimos el objeto a texto JSON
+      });
+
+      if (respuesta.ok) {
+        // Si Java lo guardó bien, nos devuelve el usuario ya con su ID de MySQL
+        const usuarioGuardado = await respuesta.json();
+        
+        // Actualizamos la tabla visual de React
+        setUsuarios([...usuarios, usuarioGuardado]);
+        
+        // Limpiamos el formulario
+        setNuevoUsuario({ nombre: '', correo: '', rol: '' });
+      } else {
+        console.error("Spring Boot rechazó la petición.");
+      }
+    } catch (error) {
+      console.error("Fallo la conexión con el servidor:", error);
+    }
   };
 
   // ==========================================
@@ -110,15 +128,24 @@ export default function GestionUsuarios() {
           </tr>
         </thead>
         <tbody>
-          {/* Iteramos sobre el estado 'usuarios' para generar las filas */}
-          {usuarios.map((usuario) => (
-            <tr key={usuario.id}>
-              <td style={{ border: '1px solid #ddd', padding: '8px' }}>{usuario.id}</td>
-              <td style={{ border: '1px solid #ddd', padding: '8px' }}>{usuario.nombre}</td>
-              <td style={{ border: '1px solid #ddd', padding: '8px' }}>{usuario.correo}</td>
-              <td style={{ border: '1px solid #ddd', padding: '8px' }}>{usuario.rol}</td>
+          {/* Si no hay usuarios, mostramos un mensaje temporal */}
+          {usuarios.length === 0 ? (
+            <tr>
+              <td colSpan="4" style={{ textAlign: 'center', padding: '15px' }}>
+                No hay usuarios registrados en la base de datos.
+              </td>
             </tr>
-          ))}
+          ) : (
+            usuarios.map((usuario) => (
+              /* Usamos usuario.id_usuario o usuario.id dependiendo de cómo lo llame tu backend. */
+              <tr key={usuario.id_usuario || usuario.id}>
+                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{usuario.id_usuario || usuario.id}</td>
+                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{usuario.nombre}</td>
+                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{usuario.correo}</td>
+                <td style={{ border: '1px solid #ddd', padding: '8px' }}>{usuario.rol}</td>
+              </tr>
+            ))
+          )}
         </tbody>
       </table>
     </div>
